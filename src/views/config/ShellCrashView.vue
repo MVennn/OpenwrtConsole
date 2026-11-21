@@ -725,7 +725,8 @@
     ports: { mixed: 0, redir: 0, tproxy: 0, socks: 0, dns: 0, controller: 0 },
     subs_count: 0,
     autostart: false,
-    last_action: ''
+    last_action: '',
+    last_action_id: ''
   })
   const overrides = ref<{ ok: boolean; files: ShellCrashOverrideEntry[]; global_disabled: boolean }>({
     ok: true,

@@ -102,13 +102,13 @@
             size="small"
             class="log-select"
             style="width: 108px"
-            @change="loadLogs"
+            @change="loadLogs()"
           >
             <el-option :value="80" label="80 行" />
             <el-option :value="160" label="160 行" />
             <el-option :value="300" label="300 行" />
           </el-select>
-          <button class="icon-btn log-refresh" aria-label="刷新日志" @click="loadLogs">
+          <button class="icon-btn log-refresh" aria-label="刷新日志" @click="loadLogs()">
             <RefreshCw :size="15" />
           </button>
         </template>
