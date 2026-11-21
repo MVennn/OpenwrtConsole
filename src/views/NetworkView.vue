@@ -295,10 +295,10 @@
     void router.push({ name: 'config-system' })
   }
 
-  const { loaded, error, refreshing, refresh } = usePolling(async () => {
+  const { loaded, error, refreshing, refresh } = usePolling(async ({ signal }) => {
     const [nextInterfaces, nextDevices] = await Promise.all([
-      api.interfaces(),
-      api.networkDevices()
+      api.interfaces(signal),
+      api.networkDevices(signal)
     ])
     interfaces.value = nextInterfaces
     devices.value = nextDevices

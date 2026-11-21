@@ -339,13 +339,14 @@ function parseStations(value: unknown): WifiStation[] {
  * Read-only: nothing is written to the router.
  */
 export async function readWirelessConfig(
-  values?: Record<string, UciSection>
+  values?: Record<string, UciSection>,
+  signal?: AbortSignal
 ): Promise<WirelessConfigModel> {
   const [wirelessRaw, networkRaw, runtimeRaw, stationsRaw] = await Promise.all([
-    values ? Promise.resolve(values) : uciGet('wireless'),
-    uciGet('network').catch(() => ({})),
-    api.wireless().catch(() => ({})),
-    api.stations().catch(() => ({}))
+    values ? Promise.resolve(values) : uciGet('wireless', signal),
+    uciGet('network', signal).catch(() => ({})),
+    api.wireless(signal).catch(() => ({})),
+    api.stations(signal).catch(() => ({}))
   ])
   const wireless = wirelessRaw ?? {}
 

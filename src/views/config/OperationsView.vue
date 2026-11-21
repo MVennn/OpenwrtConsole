@@ -278,35 +278,36 @@
     return err instanceof Error ? err.message : '请求失败'
   }
 
-  async function loadAll(): Promise<void> {
+  async function loadAll({ signal }: { signal: AbortSignal }): Promise<void> {
+    if (signal.aborted) return
     const errors: Record<string, string> = {}
     const [nextServices, nextProcesses, nextConntrack, nextMounts, nextBlocks, nextLeds, nextInfo] =
       await Promise.all([
-        fetchServices().catch((err) => {
+        fetchServices(signal).catch((err) => {
           errors.services = messageOf(err)
           return []
         }),
-        fetchProcesses().catch((err) => {
+        fetchProcesses(signal).catch((err) => {
           errors.processes = messageOf(err)
           return []
         }),
-        fetchConntrack().catch((err) => {
+        fetchConntrack(signal).catch((err) => {
           errors.conntrack = messageOf(err)
           return []
         }),
-        fetchMounts().catch((err) => {
+        fetchMounts(signal).catch((err) => {
           errors.mounts = messageOf(err)
           return []
         }),
-        fetchBlockDevices().catch((err) => {
+        fetchBlockDevices(signal).catch((err) => {
           errors.blocks = messageOf(err)
           return []
         }),
-        fetchLeds().catch((err) => {
+        fetchLeds(signal).catch((err) => {
           errors.leds = messageOf(err)
           return []
         }),
-        api.systemInfo().catch((err) => {
+        api.systemInfo(signal).catch((err) => {
           errors.system = messageOf(err)
           return undefined
         })

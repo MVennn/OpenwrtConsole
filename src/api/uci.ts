@@ -36,8 +36,8 @@ export const UCI_CONFIGS = [
 export type UciConfig = (typeof UCI_CONFIGS)[number]
 
 /** Reads a whole config file. */
-export async function uciGet(config: UciConfig): Promise<Record<string, UciSection>> {
-  const data = await ubusCall<{ values?: Record<string, UciSection> }>('uci', 'get', { config })
+export async function uciGet(config: UciConfig, signal?: AbortSignal): Promise<Record<string, UciSection>> {
+  const data = await ubusCall<{ values?: Record<string, UciSection> }>('uci', 'get', { config }, signal)
   return data?.values ?? {}
 }
 
@@ -105,8 +105,8 @@ export async function uciCommit(config: UciConfig): Promise<void> {
 }
 
 /** Lists the staged (not yet committed) changes of a config file. */
-export async function uciChanges(config: UciConfig): Promise<UciChange[]> {
-  const data = await ubusCall<{ changes?: UciChange[] }>('uci', 'changes', { config })
+export async function uciChanges(config: UciConfig, signal?: AbortSignal): Promise<UciChange[]> {
+  const data = await ubusCall<{ changes?: UciChange[] }>('uci', 'changes', { config }, signal)
   return data?.changes ?? []
 }
 

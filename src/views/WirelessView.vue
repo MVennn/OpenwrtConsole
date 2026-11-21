@@ -393,13 +393,13 @@
     void router.push({ name: 'config-wireless' })
   }
 
-  const { loaded, error, refreshing, refresh } = usePolling(async () => {
+  const { loaded, error, refreshing, refresh } = usePolling(async ({ signal }) => {
     const [nextWireless, nextStations, nextHints, nextLeases, nextDevices] = await Promise.all([
-      api.wireless(),
-      api.stations().catch(() => ({})),
-      api.hostHints(),
-      api.dhcpLeases(),
-      api.networkDevices()
+      api.wireless(signal),
+      api.stations(signal).catch(() => ({})),
+      api.hostHints(signal),
+      api.dhcpLeases(signal),
+      api.networkDevices(signal)
     ])
     wireless.value = nextWireless
     stations.value = nextStations

@@ -195,8 +195,8 @@ export function rangeCapacity(range: DhcpRange | undefined | null): number {
 }
 
 /** Reads the dnsmasq settings, address pool and static leases from UCI. */
-export async function getDhcpSettings(): Promise<DhcpSettings> {
-  const data = await ubusCall<DnsUciResponse>('uci', 'get', { config: 'dhcp' })
+export async function getDhcpSettings(signal?: AbortSignal): Promise<DhcpSettings> {
+  const data = await ubusCall<DnsUciResponse>('uci', 'get', { config: 'dhcp' }, signal)
   const values = data?.values ?? {}
   const sections = Object.values(values)
 
@@ -242,10 +242,10 @@ export async function getDhcpSettings(): Promise<DhcpSettings> {
 }
 
 /** Runtime IPv4 addresses of the network interfaces. */
-export async function getInterfaceAddresses(): Promise<Record<string, InterfaceAddress>> {
+export async function getInterfaceAddresses(signal?: AbortSignal): Promise<Record<string, InterfaceAddress>> {
   const data = await ubusCall<{
     interface?: Array<{ interface: string; 'ipv4-address'?: Array<{ address: string; mask: number }> }>
-  }>('network.interface', 'dump')
+  }>('network.interface', 'dump', {}, signal)
 
   const addresses: Record<string, InterfaceAddress> = {}
   for (const item of data?.interface ?? []) {
@@ -300,21 +300,22 @@ export function resolvePools(
 }
 
 /** Live DHCP leases from /tmp/dhcp.leases. */
-export async function getLeases(): Promise<Lease[]> {
-  const data = await cgiGet<{ leases?: Lease[] }>('/cgi-bin/modern-read?what=leases')
+export async function getLeases(signal?: AbortSignal): Promise<Lease[]> {
+  const data = await cgiGet<{ leases?: Lease[] }>('/cgi-bin/modern-read?what=leases', signal)
   return data?.leases ?? []
 }
 
 /** Custom host names from /tmp/hosts/dhcp.*. */
-export async function getHosts(): Promise<HostEntry[]> {
-  const data = await cgiGet<{ hosts?: HostEntry[] }>('/cgi-bin/modern-read?what=hosts')
+export async function getHosts(signal?: AbortSignal): Promise<HostEntry[]> {
+  const data = await cgiGet<{ hosts?: HostEntry[] }>('/cgi-bin/modern-read?what=hosts', signal)
   return data?.hosts ?? []
 }
 
 /** System resolver configuration from /etc/resolv.conf.auto. */
-export async function getResolvConfig(): Promise<ResolvConfig> {
+export async function getResolvConfig(signal?: AbortSignal): Promise<ResolvConfig> {
   const data = await cgiGet<{ nameservers?: string[]; search?: string[] }>(
-    '/cgi-bin/modern-read?what=resolv'
+    '/cgi-bin/modern-read?what=resolv',
+    signal
   )
   return {
     nameservers: data?.nameservers ?? [],

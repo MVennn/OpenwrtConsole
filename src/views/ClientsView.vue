@@ -429,12 +429,12 @@
     void router.push({ name: 'config-system' })
   }
 
-  const { loaded, error, refreshing, refresh } = usePolling(async () => {
+  const { loaded, error, refreshing, refresh } = usePolling(async ({ signal }) => {
     const [nextLeases, nextStations, nextHints, nextWireless] = await Promise.all([
-      api.dhcpLeases(),
-      api.stations().catch(() => ({})),
-      api.hostHints(),
-      api.wireless()
+      api.dhcpLeases(signal),
+      api.stations(signal).catch(() => ({})),
+      api.hostHints(signal),
+      api.wireless(signal)
     ])
     leases.value = nextLeases
     stations.value = nextStations

@@ -248,12 +248,13 @@
 
   const logLines = computed(() => logs.value)
 
-  async function loadLogs(): Promise<void> {
+  async function loadLogs(signal?: AbortSignal): Promise<void> {
     try {
-      logs.value = await api.logs(logCount.value)
+      logs.value = await api.logs(logCount.value, signal)
       await nextTick()
       if (logView.value) logView.value.scrollTop = logView.value.scrollHeight
     } catch {
+      if (signal?.aborted) return
       logs.value = []
     }
   }
@@ -303,11 +304,12 @@
     }
   }
 
-  const { loaded, error, refreshing, refresh } = usePolling(async () => {
-    const [nextBoard, nextInfo] = await Promise.all([api.board(), api.systemInfo()])
+  const { loaded, error, refreshing, refresh } = usePolling(async ({ signal }) => {
+    const [nextBoard, nextInfo] = await Promise.all([api.board(signal), api.systemInfo(signal)])
+    if (signal.aborted) return
     board.value = nextBoard
     info.value = nextInfo
-    await loadLogs()
+    await loadLogs(signal)
   }, 15000)
 
   watch(refreshSignal, () => {

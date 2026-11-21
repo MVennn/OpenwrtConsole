@@ -428,22 +428,22 @@
     void router.push({ name: 'config-system' })
   }
 
-  const { loaded, error, refreshing, refresh } = usePolling(async () => {
+  const { loaded, error, refreshing, refresh } = usePolling(async ({ signal }) => {
     // A CGI that cannot be reached is reported as a warning; the rest of the
     // page stays usable instead of failing as a whole.
     const failed: string[] = []
 
     const [nextSettings, nextLeases, nextHosts, nextResolv] = await Promise.all([
-      getDhcpSettings(),
-      getLeases().catch(() => {
+      getDhcpSettings(signal),
+      getLeases(signal).catch(() => {
         failed.push('当前租约')
         return [] as Lease[]
       }),
-      getHosts().catch(() => {
+      getHosts(signal).catch(() => {
         failed.push('自定义主机名')
         return [] as HostEntry[]
       }),
-      getResolvConfig().catch(() => {
+      getResolvConfig(signal).catch(() => {
         failed.push('系统解析器')
         return { nameservers: [] as string[], search: [] as string[] }
       })
@@ -460,7 +460,7 @@
     // The interface addresses are only needed to resolve the pools that are
     // described by an offset instead of an explicit range.
     const needsAddresses = nextSettings.poolSpecs.length > 0 && !nextSettings.optionRanges.length
-    const addresses = needsAddresses ? await getInterfaceAddresses().catch(() => ({})) : {}
+    const addresses = needsAddresses ? await getInterfaceAddresses(signal).catch(() => ({})) : {}
     pools.value = resolvePools(nextSettings, addresses)
   }, 15000)
 

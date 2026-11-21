@@ -68,7 +68,8 @@ export async function requestToken(purpose: string): Promise<string> {
 /** Runs one privileged operation. */
 export async function runSystemOp<T = unknown>(
   action: SystemOpAction,
-  params: SystemOpParams = {}
+  params: SystemOpParams = {},
+  signal?: AbortSignal
 ): Promise<T> {
   const sid = getSessionId()
   if (!sid) {
@@ -89,9 +90,11 @@ export async function runSystemOp<T = unknown>(
       credentials: 'same-origin',
       cache: 'no-store',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
+      body: JSON.stringify(body),
+      signal
     })
-  } catch {
+  } catch (err) {
+    if (signal?.aborted) throw err
     throw new SystemOpError('无法连接路由器，请检查网络连接', 'network')
   }
 

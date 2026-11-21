@@ -144,9 +144,10 @@ basename 字符白名单；有 `realpath` 就先规范化再判。多个入口�
   切页或新 action 都会让旧循环自行结束。
 - **验证**：`.work/tscheck/probe-polling.mjs` 真跑 → `{"beforeUnmount":4,"afterUnmount":4,"callsAfterUnmount":0,
   "failingRounds":3,"failuresSeen":3}`，退出码 0。
-- **现状（未全量接入）**：只有 `DashboardView` 把 `ctx.signal` 传进 `timedFetch`，其余十个调用点在切页时
-  在途请求仍会跑完 —— 退避与 `disposed` 已生效（不会无限重试、不会回写已卸载的视图），
-  取消尚未生效。给它们补 signal 是机械改动，但每个调用点都要接 `PollContext`，留作独立一轮。
+- **现状（已全量接入）**：全部 11 个 `usePolling` 调用点都接收 `PollContext.signal` 并透传到底层请求
+  （`ubusCall` / `cgiGet` / `runSystemOp` / `runShellCrashAction` / `api.*`），`onUnmounted` 的 `controller.abort()`
+  对在途请求真正生效；`OperationsView` 的具名函数 `loadAll` 也接收 `PollContext` 并把 signal 传给内部
+  `fetchServices` / `fetchProcesses` 等。`_archive/FirewallView` 同步接入。退避与 `disposed` 保持原样。
 
 ## 14. 配置值被拼进 `sed` 正则，键名也没校验 【shell】
 

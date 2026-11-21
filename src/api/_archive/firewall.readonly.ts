@@ -293,10 +293,10 @@ export function createEmptyFirewallConfig(): FirewallConfig {
  * Reads `/etc/config/firewall` through ubus. Read-only: nothing is ever
  * written back to the router.
  */
-export async function fetchFirewallConfig(): Promise<FirewallConfig> {
+export async function fetchFirewallConfig(signal?: AbortSignal): Promise<FirewallConfig> {
   let values: Record<string, UciSection> = {}
   try {
-    const data = await ubusCall<UciGetResult>('uci', 'get', { config: 'firewall' })
+    const data = await ubusCall<UciGetResult>('uci', 'get', { config: 'firewall' }, signal)
     values = data?.values ?? {}
   } catch (err) {
     // A router without a firewall package answers "not found"; show an empty

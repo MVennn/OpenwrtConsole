@@ -880,14 +880,15 @@
 
   /* ------------------------------------------------------------- loading */
 
-  async function loadConfig(): Promise<void> {
+  async function loadConfig(signal?: AbortSignal): Promise<void> {
     const [next, nextAddresses, raw, dhcpDelta, systemDelta] = await Promise.all([
-      readSnapshot(),
-      readInterfaceAddresses().catch(() => ({}) as Record<string, SysInterfaceAddress>),
-      readRawConfigs().catch(() => ({ dhcp: {}, system: {} }) as SysRawConfigs),
-      uciChanges('dhcp').catch(() => [] as UciChange[]),
-      uciChanges('system').catch(() => [] as UciChange[])
+      readSnapshot(signal),
+      readInterfaceAddresses(signal).catch(() => ({}) as Record<string, SysInterfaceAddress>),
+      readRawConfigs(signal).catch(() => ({ dhcp: {}, system: {} }) as SysRawConfigs),
+      uciChanges('dhcp', signal).catch(() => [] as UciChange[]),
+      uciChanges('system', signal).catch(() => [] as UciChange[])
     ])
+    if (signal?.aborted) return
 
     addresses.value = nextAddresses
     snapshot.value = next
@@ -914,9 +915,9 @@
     await resetDraft(draftStore)
   }
 
-  async function refreshLeases(): Promise<void> {
+  async function refreshLeases(signal?: AbortSignal): Promise<void> {
     try {
-      liveLeases.value = await readLeases()
+      liveLeases.value = await readLeases(signal)
       warning.value = ''
     } catch {
       // The lease file is optional, a failure must not break the page.
@@ -924,9 +925,9 @@
     }
   }
 
-  async function refreshOnlineDevices(): Promise<void> {
+  async function refreshOnlineDevices(signal?: AbortSignal): Promise<void> {
     try {
-      onlineDevices.value = await readOnlineDevices()
+      onlineDevices.value = await readOnlineDevices(signal)
     } catch {
       // The online list is an extra, the rest of the page still works.
     }
@@ -944,9 +945,11 @@
     }
   }
 
-  const { loaded, error, refreshing } = usePolling(async () => {
-    if (!snapshot.value) await loadConfig()
-    await Promise.all([refreshLeases(), refreshOnlineDevices()])
+  const { loaded, error, refreshing } = usePolling(async ({ signal }) => {
+    if (signal.aborted) return
+    if (!snapshot.value) await loadConfig(signal)
+    if (signal.aborted) return
+    await Promise.all([refreshLeases(signal), refreshOnlineDevices(signal)])
   }, 10000)
 
   // The header refresh button is global; without this subscription it would

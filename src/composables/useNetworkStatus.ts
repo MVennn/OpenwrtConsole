@@ -16,16 +16,29 @@ function sync(): void {
   online.value = navigator.onLine
 }
 
+/**
+ * The header and the sidebar share this state. Removing the shared `sync`
+ * listener when either one unmounts would freeze the other, so the listeners
+ * are reference counted and only removed after the last consumer goes away.
+ */
+let consumers = 0
+
 export function useNetworkStatus() {
   onMounted(() => {
     sync()
-    window.addEventListener('online', sync)
-    window.addEventListener('offline', sync)
+    if (consumers === 0) {
+      window.addEventListener('online', sync)
+      window.addEventListener('offline', sync)
+    }
+    consumers += 1
   })
 
   onBeforeUnmount(() => {
-    window.removeEventListener('online', sync)
-    window.removeEventListener('offline', sync)
+    consumers = Math.max(0, consumers - 1)
+    if (consumers === 0) {
+      window.removeEventListener('online', sync)
+      window.removeEventListener('offline', sync)
+    }
   })
 
   return { online }

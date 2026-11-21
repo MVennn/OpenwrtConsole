@@ -584,11 +584,13 @@ action_status() {
 	if autostart_enabled; then _auto=true; else _auto=false; fi
 
 	_last=""
+	_last_id=""
 	if [ -f "$ACTION_RC_FILE" ]; then
 		_last=$(head -n 1 "$ACTION_RC_FILE" 2>/dev/null | tr -d '\r\n')
+		_last_id=$(printf '%s' "$_last" | awk '{print $4}')
 	fi
 
-	ok "{\"ok\":true,\"installed\":true,\"running\":$(jbool "$_running"),\"service_status\":$(jstr "$_svc_status"),\"pid\":$(jnum "$_pid"),\"core_version\":$(jstr "$_core"),\"shellcrash_version\":$(jstr "$_sc_version"),\"redir_mod\":$(jstr "$_redir"),\"dns_mod\":$(jstr "$_dns"),\"firewall_mod\":$(jstr "$_fw"),\"ports\":{\"mixed\":$(jnum "$_mixed"),\"redir\":$(jnum "$_redir_port"),\"tproxy\":$(jnum "$_tproxy"),\"socks\":$(jnum "$_socks"),\"dns\":$(jnum "$_dns_port"),\"controller\":$(jnum "$_ctrl")},\"subs_count\":$(jnum "$_subs"),\"autostart\":$(jbool "$_auto"),\"last_action\":$(jstr "$_last")}"
+	ok "{\"ok\":true,\"installed\":true,\"running\":$(jbool "$_running"),\"service_status\":$(jstr "$_svc_status"),\"pid\":$(jnum "$_pid"),\"core_version\":$(jstr "$_core"),\"shellcrash_version\":$(jstr "$_sc_version"),\"redir_mod\":$(jstr "$_redir"),\"dns_mod\":$(jstr "$_dns"),\"firewall_mod\":$(jstr "$_fw"),\"ports\":{\"mixed\":$(jnum "$_mixed"),\"redir\":$(jnum "$_redir_port"),\"tproxy\":$(jnum "$_tproxy"),\"socks\":$(jnum "$_socks"),\"dns\":$(jnum "$_dns_port"),\"controller\":$(jnum "$_ctrl")},\"subs_count\":$(jnum "$_subs"),\"autostart\":$(jbool "$_auto"),\"last_action\":$(jstr "$_last"),\"last_action_id\":$(jstr "$_last_id")}"
 }
 
 # ---------------------------------------------------------------- config ---
@@ -672,6 +674,14 @@ action_service() {
 		start | stop | restart | enable | disable) ;;
 		*) fail "400 Bad Request" '{"error":"不支持的动作"}' ;;
 	esac
+	# Unique id of this action, echoed back in the completion record so the
+	# browser can tell it apart from an older action with the same name.
+	_action_id=$(param action_id)
+	[ -n "$_action_id" ] || _action_id="-"
+	case "$_action_id" in
+		*[!A-Za-z0-9_.-]*) _action_id="-" ;;
+	esac
+	[ "${#_action_id}" -le 64 ] || _action_id="-"
 
 	if [ "$_act" = "enable" ] || [ "$_act" = "disable" ]; then
 		# The boot autostart is a symlink in /etc/rc.d, the init script
@@ -707,6 +717,7 @@ _start="$2"
 _act="$3"
 _log="$4"
 _rc="$5"
+_action_id="$6"
 mkdir -p /tmp/ShellCrash 2>/dev/null
 
 (
@@ -764,15 +775,15 @@ case "$_act" in
 		;;
 esac
 
-printf '%s %s %s\n' "$_act" "$_rcv" "$(date +%s)" > "$_rc" 2>/dev/null
+printf '%s %s %s %s\n' "$_act" "$_rcv" "$(date +%s)" "$_action_id" > "$_rc" 2>/dev/null
 rm -f "$0" 2>/dev/null
 RUNNER_EOF
 	chmod +x "$RUNNER" 2>/dev/null
 
 	if command -v setsid >/dev/null 2>&1; then
-		setsid "$RUNNER" "$INIT_SCRIPT" "$_runner_script" "$_act" "$_log" "$_rc" >/dev/null 2>&1 &
+		setsid "$RUNNER" "$INIT_SCRIPT" "$_runner_script" "$_act" "$_log" "$_rc" "$_action_id" >/dev/null 2>&1 &
 	else
-		"$RUNNER" "$INIT_SCRIPT" "$_runner_script" "$_act" "$_log" "$_rc" >/dev/null 2>&1 &
+		"$RUNNER" "$INIT_SCRIPT" "$_runner_script" "$_act" "$_log" "$_rc" "$_action_id" >/dev/null 2>&1 &
 	fi
 
 	ok "{\"ok\":true,\"action\":$(jstr "$_act"),\"started\":true,\"message\":\"操作已提交，路由器正在执行\"}"
@@ -970,8 +981,12 @@ action_subs() {
 			\'*\') _raw=${_raw#\'}; _raw=${_raw%\'} ;;
 		esac
 		_host=$(url_host "$_raw")
+		# Per-subscription alias is the host of its own link; the global command
+		# alias ($_update / $my_alias) must not be repeated on every card.
+		_sub_alias="$_host"
+		[ -n "$_sub_alias" ] || _sub_alias="$_update"
 		[ -z "$_subs" ] || _subs="$_subs,"
-		_subs="$_subs{\"index\":$_index,\"alias\":$(jstr "$_update"),\"source\":$(jstr "$_update"),\"source_url\":$(jstr "$_update_url"),\"url_id\":$(jstr "$_url_id"),\"host\":$(jstr "$_host"),\"masked\":$(jstr "$_host/***"),\"enabled\":$(jbool "$_enabled"),\"entries\":$(jnum "$_entries")}"
+		_subs="$_subs{\"index\":$_index,\"alias\":$(jstr "$_sub_alias"),\"source\":$(jstr "$_update"),\"source_url\":$(jstr "$_update_url"),\"url_id\":$(jstr "$_url_id"),\"host\":$(jstr "$_host"),\"masked\":$(jstr "$_host/***"),\"enabled\":$(jbool "$_enabled"),\"entries\":$(jnum "$_entries")}"
 	done << EOF
 $(grep -E '^#?Url=' "$CFG_FILE" 2>/dev/null)
 EOF

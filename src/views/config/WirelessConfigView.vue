@@ -269,8 +269,9 @@
 
   /* --------------------------------------------------------------- data */
 
-  async function loadModel(): Promise<void> {
-    const [values, changes] = await Promise.all([uciGet('wireless'), uciChanges('wireless')])
+  async function loadModel(signal?: AbortSignal): Promise<void> {
+    const [values, changes] = await Promise.all([uciGet('wireless', signal), uciChanges('wireless', signal)])
+    if (signal?.aborted) return
 
     // The committed configuration is the base of the change list. It is only
     // refreshed while the router has no staged changes — otherwise the
@@ -288,7 +289,7 @@
       await resetDraft(draft)
     }
 
-    model.value = await readWirelessConfig(effectiveValues.value)
+    model.value = await readWirelessConfig(effectiveValues.value, signal)
   }
 
   function setDraftEdits(next: StagedEdit[]): void {
@@ -481,10 +482,10 @@
     }
   }
 
-  const { loaded, error, refreshing, refresh } = usePolling(async () => {
+  const { loaded, error, refreshing, refresh } = usePolling(async ({ signal }) => {
     // Never overwrite the view while a dialog is open or a write is running.
     if (ssidDialogOpen.value || radioDialogOpen.value || pending.value.length) return
-    await loadModel()
+    await loadModel(signal)
   }, 15000)
 
   onMounted(() => void refresh())

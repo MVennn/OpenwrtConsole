@@ -100,8 +100,10 @@ export interface ShellCrashStatus {
   subs_count: number
   /** The service starts on boot. */
   autostart: boolean
-  /** `<action> <rc> <timestamp>` of the last service action. */
+  /** `<action> <rc> <timestamp> <id>` of the last service action. */
   last_action: string
+  /** Unique id of the last service action, set by the console that started it. */
+  last_action_id: string
 }
 
 export interface ShellCrashConfigResult {
@@ -289,10 +291,20 @@ export interface ShellCrashHealResult {
   entries: ShellCrashHealEntry[]
 }
 
-export interface ShellCrashSubUpdateResult {
+/** Answer of `sub-update`: the task was handed to the router. */
+export interface ShellCrashSubUpdateStartResult {
   ok: boolean
   /** The task was handed over to the router. */
   started?: boolean
+  message?: string
+}
+
+/**
+ * Answer of `sub-update-state`. The field names match the CGI output: the
+ * timestamps are `started` / `finished` (epoch seconds), not `*_at`.
+ */
+export interface ShellCrashSubUpdateResult {
+  ok: boolean
   /** The task is still running. */
   running?: boolean
   /** The task finished. */
@@ -301,10 +313,10 @@ export interface ShellCrashSubUpdateResult {
   success?: boolean
   /** The exit code of the task. */
   rc?: number
-  /** Epoch seconds when the task was started. */
-  started_at?: number
-  /** Epoch seconds when the task finished. */
-  finished_at?: number
+  /** Epoch seconds when the task was started (CGI field `started`). */
+  started?: number
+  /** Epoch seconds when the task finished (CGI field `finished`). */
+  finished?: number
   /** The tail of the task log. */
   lines?: string[]
   message?: string
@@ -352,7 +364,8 @@ function explain(code: string | undefined, fallback: string): string {
 /** Runs one action of the ShellCrash CGI. */
 export async function runShellCrashAction<T = unknown>(
   action: ShellCrashAction,
-  params: Record<string, string | number | boolean | undefined> = {}
+  params: Record<string, string | number | boolean | undefined> = {},
+  signal?: AbortSignal
 ): Promise<T> {
   const sid = getSessionId()
   if (!sid) {
@@ -373,9 +386,11 @@ export async function runShellCrashAction<T = unknown>(
       credentials: 'same-origin',
       cache: 'no-store',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, params: payload })
+      body: JSON.stringify({ action, params: payload }),
+      signal
     })
-  } catch {
+  } catch (err) {
+    if (signal?.aborted) throw err
     throw new ShellCrashError(ERROR_TEXT.network, 'network')
   }
 
@@ -437,8 +452,8 @@ export async function runShellCrashAction<T = unknown>(
 }
 
 /** The state of the service, the core and the listening ports. */
-export async function fetchShellCrashStatus(): Promise<ShellCrashStatus> {
-  const data = await runShellCrashAction<ShellCrashStatus>('status')
+export async function fetchShellCrashStatus(signal?: AbortSignal): Promise<ShellCrashStatus> {
+  const data = await runShellCrashAction<ShellCrashStatus>('status', {}, signal)
   return {
     ...data,
     ports: data.ports ?? {
@@ -472,13 +487,17 @@ export async function writeShellCrashConfig(
 
 /** Starts, stops, restarts the service or toggles the boot autostart. */
 export async function runShellCrashService(
-  action: ShellCrashServiceAction
+  action: ShellCrashServiceAction,
+  actionId?: string
 ): Promise<ShellCrashServiceResult> {
   // Service actions are the most dangerous writes of this CGI; the view asks
   // the user first, this flag is the machine readable half of that question.
+  // actionId lets the caller match the completion record of THIS action and
+  // not a stale record of an earlier action with the same name.
   return runShellCrashAction<ShellCrashServiceResult>('service', {
     action,
-    confirm: 'yes'
+    confirm: 'yes',
+    action_id: actionId
   })
 }
 
@@ -554,8 +573,8 @@ export async function fetchShellCrashHeal(): Promise<ShellCrashHealResult> {
  * Starts the hot update of the online subscription. It runs on the router
  * and takes a while, so the browser polls {@link fetchShellCrashSubUpdate}.
  */
-export async function startShellCrashSubUpdate(): Promise<ShellCrashSubUpdateResult> {
-  return runShellCrashAction<ShellCrashSubUpdateResult>('sub-update', { confirm: 'yes' })
+export async function startShellCrashSubUpdate(): Promise<ShellCrashSubUpdateStartResult> {
+  return runShellCrashAction<ShellCrashSubUpdateStartResult>('sub-update', { confirm: 'yes' })
 }
 
 /** The state of the running subscription update. */

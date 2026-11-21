@@ -320,8 +320,8 @@ function parseIdentity(values: Record<string, UciSection>): SysIdentity {
 }
 
 /** Reads the `dhcp` and the `system` config file. */
-export async function readSnapshot(): Promise<SysSnapshot> {
-  const [dhcp, system] = await Promise.all([uciGet('dhcp'), uciGet('system')])
+export async function readSnapshot(signal?: AbortSignal): Promise<SysSnapshot> {
+  const [dhcp, system] = await Promise.all([uciGet('dhcp', signal), uciGet('system', signal)])
   return {
     dnsmasq: parseDnsmasq(dhcp),
     pools: parsePools(dhcp),
@@ -336,7 +336,7 @@ export async function readSnapshot(): Promise<SysSnapshot> {
  * They are the base for the "old value → new value" list of the changes the
  * router reports for the staging area.
  */
-export async function readRawConfigs(): Promise<SysRawConfigs> {
+export async function readRawConfigs(signal?: AbortSignal): Promise<SysRawConfigs> {
   const [dhcp, system] = await Promise.all([uciGet('dhcp'), uciGet('system')])
   return { dhcp, system }
 }
@@ -358,11 +358,11 @@ export interface SysNeighbor {
  * neighbor table entry that is not FAILED. Leases that appear in neither set
  * are left out, so the online state of a static lease is accurate.
  */
-export async function readOnlineDevices(): Promise<SysOnlineDevice[]> {
+export async function readOnlineDevices(signal?: AbortSignal): Promise<SysOnlineDevice[]> {
   const [leases, hints, stations, neighbors] = await Promise.all([
-    api.dhcpLeases().catch(() => []),
-    api.hostHints().catch(() => ({}) as Record<string, unknown>),
-    api.stations().catch(() => ({}) as Record<string, unknown>),
+    api.dhcpLeases(signal).catch(() => []),
+    api.hostHints(signal).catch(() => ({}) as Record<string, unknown>),
+    api.stations(signal).catch(() => ({}) as Record<string, unknown>),
     readNeighbors().catch(() => [] as SysNeighbor[])
   ])
 
@@ -467,8 +467,8 @@ export function matchLeaseOnline(
 }
 
 /** Live DHCP leases from /tmp/dhcp.leases. */
-export async function readLeases(): Promise<SysLease[]> {
-  const data = await cgiGet<{ leases?: SysLease[] }>('/cgi-bin/modern-read?what=leases')
+export async function readLeases(signal?: AbortSignal): Promise<SysLease[]> {
+  const data = await cgiGet<{ leases?: SysLease[] }>('/cgi-bin/modern-read?what=leases', signal)
   return data?.leases ?? []
 }
 
@@ -478,7 +478,7 @@ export async function readLeases(): Promise<SysLease[]> {
  * A neighbor entry proves that the address was seen on the link recently, so
  * the entry set is the wired counterpart of the wireless station list.
  */
-export async function readNeighbors(): Promise<SysNeighbor[]> {
+export async function readNeighbors(signal?: AbortSignal): Promise<SysNeighbor[]> {
   const data = await cgiGet<{ neighbors?: SysNeighbor[] }>(
     '/cgi-bin/modern-read?what=neighbors'
   )
@@ -486,7 +486,7 @@ export async function readNeighbors(): Promise<SysNeighbor[]> {
 }
 
 /** Runtime IPv4 addresses of the network interfaces. */
-export async function readInterfaceAddresses(): Promise<Record<string, SysInterfaceAddress>> {
+export async function readInterfaceAddresses(signal?: AbortSignal): Promise<Record<string, SysInterfaceAddress>> {
   const data = await ubusCall<{
     interface?: Array<{
       interface: string

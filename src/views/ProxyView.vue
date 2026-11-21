@@ -529,11 +529,12 @@
    * page asks once and keeps 9999 as the fallback when the status is not
    * available.
    */
-  async function loadControllerPort(): Promise<void> {
+  async function loadControllerPort(signal?: AbortSignal): Promise<void> {
     if (controllerLoaded || controllerLoading) return
     controllerLoading = true
     try {
-      const status = await fetchShellCrashStatus()
+      const status = await fetchShellCrashStatus(signal)
+      if (signal?.aborted) return
       controllerPort.value = status.ports?.controller || 9999
       controllerLoaded = true
     } catch {
@@ -621,15 +622,15 @@
     }
   }
 
-  const { loaded, error, refreshing, refresh } = usePolling(async () => {
+  const { loaded, error, refreshing, refresh } = usePolling(async ({ signal }) => {
     // Runs even when the proxy API is down: the empty state needs the port.
-    void loadControllerPort()
+    void loadControllerPort(signal)
     try {
       const [versionData, connectionData, proxyData, configData] = await Promise.all([
-        api.shellcrash.version(),
-        api.shellcrash.connections(),
-        api.shellcrash.proxies(),
-        api.shellcrash.configs()
+        api.shellcrash.version(signal),
+        api.shellcrash.connections(signal),
+        api.shellcrash.proxies(signal),
+        api.shellcrash.configs(signal)
       ])
       version.value = versionData?.version || ''
       connections.value = connectionData?.connections || []

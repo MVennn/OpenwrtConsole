@@ -465,8 +465,8 @@
           <ScSubscriptionCard
             v-for="sub in subs.subs"
             :key="sub.index"
-            :title="sub.source || `订阅 ${sub.index}`"
-            :alias="subs.alias"
+            :title="sub.alias || `订阅 ${sub.index}`"
+            :alias="sub.alias"
             :source="sourceLabel(sub)"
             :entries="sub.entries"
             :masked="sub.masked"
@@ -1352,19 +1352,24 @@
    * The return value is the exit code of the action, or null when the router
    * never reported back.
    */
-  async function waitForServiceAction(action: string, since: number): Promise<number | null> {
-    for (let round = 0; round < 90; round += 1) {
+  async function waitForServiceAction(actionId: string): Promise<number | null> {
+    const generation = statusLoop
+    // The CGI watchdog may run for 300 s and then wait another 60 s for the
+    // core process; allow 440 s so a slow router does not look like a failure.
+    for (let round = 0; round < 220; round += 1) {
       await delay(2000)
+      // Navigation increments statusLoop; stop polling the router at once.
+      if (generation !== statusLoop) return null
       try {
         const next = await fetchShellCrashStatus()
+        if (generation !== statusLoop) return null
         status.value = next
-        const parts = (next.last_action || '').split(/\s+/)
-        if (parts.length >= 3 && parts[0] === action) {
-          const stamp = Number(parts[2])
-          if (Number.isFinite(stamp) && stamp >= since - 10) {
-            const rc = Number(parts[1])
-            return Number.isFinite(rc) ? rc : 0
-          }
+        // Match the unique id written by THIS action, not a stale record of
+        // an earlier action with the same name and a close timestamp.
+        if (next.last_action_id === actionId) {
+          const parts = (next.last_action || '').split(/\s+/)
+          const rc = Number(parts[1])
+          return Number.isFinite(rc) ? rc : 0
         }
       } catch {
         // The router is busy while it rebuilds the configuration, the next
@@ -1382,9 +1387,12 @@
    */
   async function waitForExpectedState(action: 'start' | 'stop' | 'restart'): Promise<boolean> {
     const expectRunning = action !== 'stop'
+    const generation = statusLoop
     for (let round = 0; round < 60; round += 1) {
+      if (generation !== statusLoop) return false
       if (status.value.running === expectRunning) return true
       await delay(2000)
+      if (generation !== statusLoop) return false
       await pullStatus()
     }
     return status.value.running === expectRunning
@@ -1397,6 +1405,8 @@
     busy.value = true
     if (action === 'restart') restarting.value = true
     const startedAt = Math.floor(Date.now() / 1000)
+    const actionId = `${action}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    const generation = statusLoop
     task.value = {
       title: action === 'stop' ? '正在停止 ShellCrash' : action === 'start' ? '正在启动 ShellCrash' : '正在重启 ShellCrash',
       hint: '核心会重新拉取订阅并重建防火墙规则，完成后本页状态会自动刷新',
@@ -1407,10 +1417,13 @@
     startTicker()
 
     try {
-      await runShellCrashService(action)
+      await runShellCrashService(action, actionId)
       ElMessage.success('操作已提交，路由器正在执行')
-      const rc = await waitForServiceAction(action, startedAt)
+      const rc = await waitForServiceAction(actionId)
       const settled = await waitForExpectedState(action)
+      // A page navigation cancels the wait; its late result must not drive
+      // messages or a refresh on a view that is already gone.
+      if (generation !== statusLoop) return
       await refresh()
       if (rc === null) {
         ElMessage.warning('路由器没有回报完成结果，请看下面的运行状态')
@@ -1538,6 +1551,7 @@
     subUpdateRunning.value = true
     subUpdateLines.value = []
     const startedAt = Math.floor(Date.now() / 1000)
+    const generation = statusLoop
     task.value = {
       title: '正在更新订阅',
       hint: '正在重新下载订阅并把新配置推送给核心',
@@ -1552,10 +1566,14 @@
       ElMessage.success('订阅更新已提交，路由器正在执行')
 
       let finished = false
-      for (let round = 0; round < 90 && !finished; round += 1) {
+      // The CGI watchdog allows the download up to 300 s; wait a little
+      // longer so a slow subscription does not look like a failure.
+      for (let round = 0; round < 160 && !finished; round += 1) {
         await delay(2000)
+        if (generation !== statusLoop) return
         try {
           const state = await fetchShellCrashSubUpdate()
+          if (generation !== statusLoop) return
           subUpdateLines.value = state.lines ?? []
           if (state.done) {
             finished = true
@@ -1570,7 +1588,7 @@
           // The router is busy downloading, the next round tries again.
         }
       }
-      if (!finished) {
+      if (!finished && generation === statusLoop) {
         ElMessage.warning('订阅更新还没有结束，路由器可能还在下载，请稍后刷新查看')
       }
     } catch (err) {

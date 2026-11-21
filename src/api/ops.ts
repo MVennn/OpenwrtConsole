@@ -234,8 +234,8 @@ function inferConntrackState(layer4: string, use: number): string {
 /* ----------------------------------------------------------------- reads */
 
 /** All processes known to the router. */
-export async function fetchProcesses(): Promise<OpsProcess[]> {
-  const payload = await ubusCall<unknown>('luci', 'getProcessList', {})
+export async function fetchProcesses(signal?: AbortSignal): Promise<OpsProcess[]> {
+  const payload = await ubusCall<unknown>('luci', 'getProcessList', {}, signal)
   return pickArray(payload, ['result', 'processes'])
     .map((item) => {
       const row = asRecord(item)
@@ -254,8 +254,8 @@ export async function fetchProcesses(): Promise<OpsProcess[]> {
 }
 
 /** The current connection tracking table. */
-export async function fetchConntrack(): Promise<OpsConntrack[]> {
-  const payload = await ubusCall<unknown>('luci', 'getConntrackList', {})
+export async function fetchConntrack(signal?: AbortSignal): Promise<OpsConntrack[]> {
+  const payload = await ubusCall<unknown>('luci', 'getConntrackList', {}, signal)
   return pickArray(payload, ['result', 'conntrack']).map((item) => {
     const row = asRecord(item)
     const layer4 = stringOf(row, ['layer4', 'proto', 'protocol']).toLowerCase()
@@ -275,8 +275,8 @@ export async function fetchConntrack(): Promise<OpsConntrack[]> {
 }
 
 /** Mounted file systems with their usage. Sizes are bytes. */
-export async function fetchMounts(): Promise<OpsMount[]> {
-  const payload = await ubusCall<unknown>('luci', 'getMountPoints', {})
+export async function fetchMounts(signal?: AbortSignal): Promise<OpsMount[]> {
+  const payload = await ubusCall<unknown>('luci', 'getMountPoints', {}, signal)
   return pickArray(payload, ['result', 'mounts']).map((item) => {
     const row = asRecord(item)
     const total = numberOf(row, ['size', 'total'])
@@ -293,8 +293,8 @@ export async function fetchMounts(): Promise<OpsMount[]> {
 }
 
 /** Block devices. The size unit is normalised by `calibrateBlockSizes`. */
-export async function fetchBlockDevices(): Promise<OpsBlockDevice[]> {
-  const payload = await ubusCall<unknown>('luci', 'getBlockDevices', {})
+export async function fetchBlockDevices(signal?: AbortSignal): Promise<OpsBlockDevice[]> {
+  const payload = await ubusCall<unknown>('luci', 'getBlockDevices', {}, signal)
   return pickArray(payload, ['result', 'block']).map((item) => {
     const row = asRecord(item)
     return {
@@ -346,8 +346,8 @@ function sameDevice(a: string, b: string): boolean {
 }
 
 /** Status LEDs of the device. */
-export async function fetchLeds(): Promise<OpsLed[]> {
-  const payload = await ubusCall<unknown>('luci', 'getLEDs', {})
+export async function fetchLeds(signal?: AbortSignal): Promise<OpsLed[]> {
+  const payload = await ubusCall<unknown>('luci', 'getLEDs', {}, signal)
   return Object.entries(pickMap(payload, ['leds'])).map(([name, raw]) => {
     const row = asRecord(raw)
     const brightness = numberOf(row, ['brightness'])
@@ -365,16 +365,16 @@ export async function fetchLeds(): Promise<OpsLed[]> {
  * The init scripts of the router with their boot flag. The list itself comes
  * from the root CGI, because the rpcd session may not read it.
  */
-async function fetchInitList(): Promise<RawRecord> {
-  const payload = await runSystemOp<unknown>('svc-list')
+async function fetchInitList(signal?: AbortSignal): Promise<RawRecord> {
+  const payload = await runSystemOp<unknown>('svc-list', {}, signal)
   return pickMap(payload, ['services', 'init'])
 }
 
 /** Running state of every service, taken from the `service` ubus object. */
-async function fetchRunningState(): Promise<Map<string, { running: boolean; instances: number }>> {
+async function fetchRunningState(signal?: AbortSignal): Promise<Map<string, { running: boolean; instances: number }>> {
   const state = new Map<string, { running: boolean; instances: number }>()
   try {
-    const payload = await ubusCall<unknown>('service', 'list', {})
+    const payload = await ubusCall<unknown>('service', 'list', {}, signal)
     for (const [name, raw] of Object.entries(pickMap(payload, ['services']))) {
       const entry = asRecord(raw)
       const instances = entry.instances
@@ -392,8 +392,8 @@ async function fetchRunningState(): Promise<Map<string, { running: boolean; inst
  * Every service the router knows: the init scripts (which can be started,
  * stopped and enabled) merged with the running instances.
  */
-export async function fetchServices(): Promise<OpsService[]> {
-  const [initList, running] = await Promise.all([fetchInitList(), fetchRunningState()])
+export async function fetchServices(signal?: AbortSignal): Promise<OpsService[]> {
+  const [initList, running] = await Promise.all([fetchInitList(signal), fetchRunningState(signal)])
   const names = new Set([...Object.keys(initList), ...running.keys()])
   const services: OpsService[] = []
   for (const name of names) {

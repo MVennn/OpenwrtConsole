@@ -62,11 +62,13 @@ export async function fetchProxyGroup(name: string): Promise<ProxyGroupDetail> {
 /** Runs a latency test for a single node; null means "no answer". */
 export async function fetchProxyDelay(
   name: string,
-  url: string = DELAY_TEST_URL
+  url: string = DELAY_TEST_URL,
+  signal?: AbortSignal
 ): Promise<number | null> {
   if (!isProxyNameAllowed(name)) return null
   const data = await cgiGet<{ delay?: number; message?: string }>(
-    `${CGI}?path=${encodeURIComponent(`/proxies/${name}/delay`)}&url=${encodeURIComponent(url)}`
+    `${CGI}?path=${encodeURIComponent(`/proxies/${name}/delay`)}&url=${encodeURIComponent(url)}`,
+    signal
   )
   if (typeof data?.delay === 'number') return data.delay
   return null

@@ -426,8 +426,8 @@
     void router.push({ name: 'config-firewall' })
   }
 
-  const { loaded, error, refreshing, refresh } = usePolling(async () => {
-    config.value = await fetchFirewallConfig()
+  const { loaded, error, refreshing, refresh } = usePolling(async ({ signal }) => {
+    config.value = await fetchFirewallConfig(signal)
   }, 15000)
 
   watch(refreshSignal, () => void refresh())
