@@ -662,7 +662,9 @@ async function nextIfaceName(radio: string): Promise<string> {
  * Stages the SSID, the encryption and the password of every radio.
  *
  * A radio without a `wifi-iface` gets a new one; an existing SSID keeps its
- * password unless a new one was typed in.
+ * password unless a new one was typed in. The created section name is written
+ * back into the draft, so calling this again updates that section instead of
+ * adding yet another one.
  */
 export async function stageSetupWireless(drafts: SetupWifiDraft[]): Promise<void> {
   for (const draft of drafts) {
@@ -670,14 +672,19 @@ export async function stageSetupWireless(drafts: SetupWifiDraft[]): Promise<void
 
     await uciSet('wireless', draft.radio, { disabled: draft.enabled ? '0' : '1' })
 
-    const existing = draft.iface ? await uciGetSection('wireless', draft.iface) : undefined
+    // `uci get` does not show the staged delta, so a section created by this
+    // function is invisible to a follow-up read. The draft therefore carries
+    // the section name: an empty `draft.iface` means "create", anything else
+    // means "update". Without the write-back every field edit of one wizard
+    // session created another wifi-iface section (duplicate SSIDs).
+    const created = !draft.iface
     const values: UciValues = compact({
       ssid: draft.ssid,
       encryption: draft.encryption,
       disabled: draft.enabled ? '0' : '1'
     })
 
-    if (!existing) {
+    if (created) {
       values.device = draft.radio
       values.mode = 'ap'
       values.network = 'lan'
@@ -685,19 +692,21 @@ export async function stageSetupWireless(drafts: SetupWifiDraft[]): Promise<void
 
     if (draft.key) values.key = draft.key
 
-    if (existing) {
-      await uciSet('wireless', draft.iface, values)
-    } else {
+    if (created) {
       const name = await nextIfaceName(draft.radio)
+      let section = ''
       try {
-        await uciAdd('wireless', 'wifi-iface', values, name)
+        section = await uciAdd('wireless', 'wifi-iface', values, name)
       } catch {
         // The name was taken after all — let the router pick one.
-        await uciAdd('wireless', 'wifi-iface', values)
+        section = await uciAdd('wireless', 'wifi-iface', values)
       }
+      if (section) draft.iface = section
+    } else {
+      await uciSet('wireless', draft.iface, values)
     }
 
-    if (existing && draft.encryption === 'none') {
+    if (!created && draft.encryption === 'none') {
       await removeOption('wireless', draft.iface, 'key')
     }
   }

@@ -804,19 +804,50 @@ async function writeAddresses(
     return edits
   }
 
-  if (list.length === 1) {
-    await uciSet(NET_CONFIG, section, { ipaddr: list[0] })
-    edits.push({ op: 'set', section, option: 'ipaddr', value: list[0], before: '' })
-  } else {
-    const written = await writeListOption(section, 'ipaddr', list)
-    edits.push(...written.edits)
+  /**
+   * 写失败时把旧地址补回暂存区。删除动作已经落进 /tmp/.uci，不补回去的话
+   * 用户下一次点「保存并应用」就会把这个接口的地址清空（管理口直接失联）。
+   * 补回按原形态进行：原来的列表写回列表，原来的标量写回标量。
+   */
+  const restore = async (): Promise<void> => {
+    const rawAddress = current?.ipaddr
+    const rawMask = current?.netmask
+    try {
+      if (Array.isArray(rawAddress) && rawAddress.length) {
+        await writeListOption(
+          section,
+          'ipaddr',
+          rawAddress.map((item) => String(item))
+        )
+      } else if (typeof rawAddress === 'string' && rawAddress.trim()) {
+        await uciSet(NET_CONFIG, section, { ipaddr: rawAddress })
+      }
+      if (typeof rawMask === 'string' && rawMask.trim()) {
+        await uciSet(NET_CONFIG, section, { netmask: rawMask })
+      }
+    } catch {
+      // 尽力而为：刚拒绝写入的路由器可能也拒绝回填。
+    }
   }
 
-  if (!usesCidr && netmask) {
-    await uciSet(NET_CONFIG, section, { netmask })
-    edits.push({ op: 'set', section, option: 'netmask', value: netmask, before: '' })
-  } else if (hadNetmask) {
-    edits.push({ op: 'delete', section, option: 'netmask', before: '' })
+  try {
+    if (list.length === 1) {
+      await uciSet(NET_CONFIG, section, { ipaddr: list[0] })
+      edits.push({ op: 'set', section, option: 'ipaddr', value: list[0], before: '' })
+    } else {
+      const written = await writeListOption(section, 'ipaddr', list)
+      edits.push(...written.edits)
+    }
+
+    if (!usesCidr && netmask) {
+      await uciSet(NET_CONFIG, section, { netmask })
+      edits.push({ op: 'set', section, option: 'netmask', value: netmask, before: '' })
+    } else if (hadNetmask) {
+      edits.push({ op: 'delete', section, option: 'netmask', before: '' })
+    }
+  } catch (err) {
+    await restore()
+    throw err
   }
 
   return edits

@@ -473,13 +473,44 @@ async function writeNetworkList(
   } catch {
     // Older rpcd builds only understand strings — fall back to a space
     // separated option. fw3 still reads it, fw4 ignores it.
-    await uciSet('firewall', section, { network: list.join(' ') })
+    try {
+      await uciSet('firewall', section, { network: list.join(' ') })
+    } catch (err) {
+      // 两种写法都失败，而成员列表已经在前面删掉了：不补回去的话，用户下一次
+      // 「保存并应用」会让这个 zone 不再绑定任何网络（规则与转发一起失效）。
+      await restoreNetworkList(section, previousList)
+      throw err
+    }
     edits.push({ op: 'set', section, option: 'network', value: list.join(' '), before: '' })
     return {
       edits,
       warning:
         '路由器拒绝了列表写法，成员网络已按空格分隔保存，部分防火墙版本可能无法绑定这些网络'
     }
+  }
+}
+
+/**
+ * 把旧成员列表补回暂存区，只在写入失败路径里调用。列表在重写前必须先删掉，
+ * 所以这里按「先试数组、再退化成空格分隔」的顺序补回；补不回也不抛，
+ * 调用方往上抛的仍是原始错误。
+ */
+async function restoreNetworkList(section: string, previous: string[]): Promise<void> {
+  if (!previous.length) return
+  try {
+    await ubusCall('uci', 'set', {
+      config: FW_CONFIG,
+      section,
+      values: { network: previous }
+    })
+    return
+  } catch {
+    // 落到下面的字符串写法。
+  }
+  try {
+    await uciSet('firewall', section, { network: previous.join(' ') })
+  } catch {
+    // 尽力而为：这一步失败不影响调用方收到原始错误。
   }
 }
 

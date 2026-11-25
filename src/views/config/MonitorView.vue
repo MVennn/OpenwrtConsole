@@ -414,6 +414,14 @@
   let timer: number | undefined
   let sampling = false
   let tick = 0
+  /** 采样失败后的退避上限：和 usePolling 用同一个值。 */
+  const MAX_BACKOFF = 60000
+  /** 连续失败次数；成功一次就清零。 */
+  let failures = 0
+  /** 退避窗口的结束时间戳，窗口内不再打点。 */
+  let backoffUntil = 0
+  /** 卸载后不再让在飞的采样再开新一轮。 */
+  let disposed = false
 
   const rangeOption = computed(
     () => MONITOR_RANGES.find((option) => option.key === range.value) ?? MONITOR_RANGES[0]
@@ -594,7 +602,7 @@
   }
 
   async function sample(): Promise<void> {
-    if (sampling) return
+    if (sampling || disposed) return
     sampling = true
 
     try {
@@ -649,8 +657,14 @@
 
       error.value = null
       loaded.value = true
+      failures = 0
+      backoffUntil = 0
     } catch (err) {
       error.value = err instanceof Error ? err : new Error(String(err))
+      // 路由器没答话时不要每 3 秒继续打点：2s、4s… 最长 60s，与 usePolling 的
+      // 指数退避同一套参数（见 src/composables/usePolling.ts）。
+      failures += 1
+      backoffUntil = Date.now() + Math.min(MAX_BACKOFF, 1000 * 2 ** Math.min(failures, 6))
     } finally {
       sampling = false
     }
@@ -658,7 +672,11 @@
 
   function startSampling(): void {
     stopSampling()
-    timer = window.setInterval(() => void sample(), SAMPLE_INTERVAL)
+    timer = window.setInterval(() => {
+      // 退避窗口内只空转一次判断，不发请求。
+      if (Date.now() < backoffUntil) return
+      void sample()
+    }, SAMPLE_INTERVAL)
   }
 
   function stopSampling(): void {
@@ -710,6 +728,7 @@
   })
 
   onBeforeUnmount(() => {
+    disposed = true
     stopSampling()
     document.removeEventListener('visibilitychange', handleVisibility)
   })

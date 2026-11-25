@@ -481,6 +481,10 @@
   const scrollPositions: Record<PkgView, number> = { installed: 0, repo: 0 }
   let scrollCapturedAt = 0
   let scrollFrozenUntil = 0
+  /** 未完成的重排 timer，卸载时统一清掉。 */
+  const scrollTimers = new Set<number>()
+  /** 每次重排取一个编号；卸载后旧编号全部失效，回调立刻返回。 */
+  let scrollToken = 0
 
   let elapsedTimer: number | undefined
   let installedTimer: number | undefined
@@ -535,17 +539,27 @@
    */
   function restoreScroll(view: PkgView): void {
     const target = scrollPositions[view]
+    const token = ++scrollToken
     let attempts = 0
+    /** 登记 timer，触发后立刻从集合里摘掉，避免集合无限增长。 */
+    const schedule = (delay: number): void => {
+      const id = window.setTimeout(() => {
+        scrollTimers.delete(id)
+        apply()
+      }, delay)
+      scrollTimers.add(id)
+    }
     const apply = (): void => {
+      // 卸载之后必须停手：那时 scrollHost() 会落回 document.scrollingElement，
+      // 继续写 scrollTop 等于把下一个页面滚到旧位置。
+      if (token !== scrollToken) return
       const host = scrollHost()
       if (!host) return
       host.scrollTop = target
       attempts += 1
-      if (target > 0 && attempts < 8 && host.scrollTop < target) {
-        window.setTimeout(apply, 32)
-      }
+      if (target > 0 && attempts < 8 && host.scrollTop < target) schedule(32)
     }
-    window.setTimeout(apply, 0)
+    schedule(0)
   }
 
   // -------------------------------------------------------------- views ---
@@ -1115,6 +1129,9 @@
   })
 
   onUnmounted(() => {
+    scrollToken += 1
+    for (const id of scrollTimers) window.clearTimeout(id)
+    scrollTimers.clear()
     stopElapsedTimer()
     if (installedTimer) window.clearTimeout(installedTimer)
     if (repoTimer) window.clearTimeout(repoTimer)

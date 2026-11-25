@@ -683,7 +683,11 @@
       return
     }
     if (index === 3) {
-      createdWanSection.value = await stageSetupWan(wanDraft.value)
+      const section = await stageSetupWan(wanDraft.value)
+      createdWanSection.value = section
+      // 段名必须回写草稿：路由器本来没有 wan 段时，每一次 @change 都会走
+      // 「新建段」分支，改几个字段就在暂存区里堆出几个 wan interface。
+      if (section) wanDraft.value.section = section
     }
   }
 

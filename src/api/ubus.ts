@@ -1,4 +1,6 @@
 const SID_KEY = 'owrt-sid'
+/** Wall-clock expiry of the stored session, written by the session store. */
+const SID_EXP_KEY = 'owrt-sid-exp'
 
 export class SessionExpiredError extends Error {
   constructor() {
@@ -52,13 +54,34 @@ export class UbusError extends Error {
   }
 }
 
+/**
+ * 丢掉已经过期的那份会话。
+ *
+ * 以前这份拷贝会一直留着：共享浏览器上，一个 root 级的 session id 会存放
+ * 到有人碰巧触发 401 为止。过期时间在登录时由 session store 写入，这里在
+ * 模块加载、每次读取和每次写入时各检查一次，过期就直接删。
+ */
+function pruneExpiredSession(): void {
+  const expiresAt = Number(localStorage.getItem(SID_EXP_KEY) || 0)
+  if (!expiresAt || Date.now() < expiresAt) return
+  localStorage.removeItem(SID_KEY)
+  localStorage.removeItem(SID_EXP_KEY)
+  sessionStorage.removeItem(SID_KEY)
+  sessionStorage.removeItem(SID_EXP_KEY)
+}
+
+pruneExpiredSession()
+
 export function getSessionId(): string {
+  pruneExpiredSession()
   return localStorage.getItem(SID_KEY) || sessionStorage.getItem(SID_KEY) || ''
 }
 
 export function setSessionId(sid: string): void {
   // localStorage survives reloads and new tabs; the ubus session itself has a
   // one-hour server-side expiry, so this is the authoritative client copy.
+  // An expired copy is removed before anything new is written.
+  pruneExpiredSession()
   if (sid) {
     localStorage.setItem(SID_KEY, sid)
     sessionStorage.removeItem(SID_KEY)
@@ -194,8 +217,12 @@ export async function cgiGet<T>(path: string, signal?: AbortSignal): Promise<T> 
   const sid = getSessionId()
   if (!sid) sessionExpired()
 
-  // uhttpd does not forward custom headers to CGI and self-signed HTTPS pages
-  // may reject Secure cookies, so the validated sid travels in the query.
+  // uhttpd does not forward custom headers to CGI, so a header cannot carry the
+  // sid; the validated value therefore travels in the query string. Every CGI
+  // under deploy/ also accepts the `owrt_sid` cookie set by modern-login, so a
+  // future transport change has to switch to that cookie rather than to a
+  // custom header. Nothing here logs the URL: the app has no console.* calls
+  // and no error message carries the sid.
   const separator = path.includes('?') ? '&' : '?'
   const response = await timedFetch(
     `${path}${separator}sid=${encodeURIComponent(sid)}`,
