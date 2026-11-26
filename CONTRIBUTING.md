@@ -77,9 +77,7 @@ python tools/check-docs.py   # 文档链接 / 锚点 / 引言块 / 孤儿
 
 ## 提交信息
 
-按 Conventional Commits：`feat:` `fix:` `docs:` `chore:` `refactor:` `test:`
-`perf:`。涉及多个改动的**按对象拆行**（一行一个对象），不要打包成"代码整理"。
-
+Conventional Commits（`type(scope): subject`，按对象拆行）；tag 用 `vMAJOR.MINOR.PATCH`，只在发版时创建。完整口径见跨仓 [GIT-WORKFLOW.md](../docs/GIT-WORKFLOW.md)。
 ## 不要改的地方
 
 - `third-party/` —— vendored 的上游，一个字节都不动。

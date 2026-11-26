@@ -11,7 +11,7 @@
 
 ## 1. 构建与部署链
 
-```
+```bash
 src/  ──npm run build──▶  dist/  ──deploy.sh──▶  /www/modern
 deploy/modern-*  ──────────────────────────────▶  /www/cgi-bin/
 ```

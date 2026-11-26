@@ -607,7 +607,7 @@ curl -sk -X POST -H 'Content-Type: application/json'   -d '{"action":"status","p
 
 **白名单键（`config-write` 只能改这些）**
 
-```
+```text
 redir_mod dns_mod firewall_mod cn_ip_route cn_ipv6_route ipv6_support ipv6_redir
 ipv6_dns hosts_opt dns_protect sniffer quic_rj my_alias ecs_subnet firewall_area
 core_v crashcore url_id release_type hostdir disoverride
@@ -620,7 +620,7 @@ core_v crashcore url_id release_type hostdir disoverride
 
 **覆写文件清单（`override-toggle` 只能动这五个）**
 
-```
+```text
 config.yaml proxies.yaml proxy-groups.yaml rules.yaml user.yaml
 ```
 

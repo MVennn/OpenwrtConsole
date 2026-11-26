@@ -1,4 +1,6 @@
 # 凭据与安全须知
+> 占位符语义（`<REDACTED-…>` / `<REPLACE-…>` / `<YOUR-…>`）与豁免统一见跨仓文档 `F:/Project/docs/PLACEHOLDERS.md`（在本仓库外，故意不写成仓内相对链接）。
+
 
 > **一句话**：本仓**不存任何凭据** —— 控制台不保存 root 口令、mihomo secret、订阅凭据；
 > 会话凭据是**运行时**的，危险动作靠**一次性令牌**而非长期密钥把关；
@@ -139,7 +141,7 @@ sid 走查询参数意味着它**可能出现在 uhttpd 的访问日志里** —
 
 ## 7. 上传公开仓库前的检查清单
 
-```sh
+```bash
 # 1) 确认没有把凭据文件带进去
 git ls-files | grep -E '\.env|askpass\.sh|\.(ppk|pem|key)$|id_rsa'
 
@@ -228,7 +230,7 @@ git diff --cached | grep -nE 'password["'"']?\s*[:=]|secret=|Bearer |PrivateKey'
 
 ---
 
-# 推送前脱敏规则（通用）
+## 推送前脱敏规则（通用）
 
 > **一句话**：推送前跑一次 `python tools/check-secrets.py`；它拦的是三类东西 ——
 > 可用凭据、本机用户目录、真实邮箱。规则对 8 个仓完全一致，一处改全局同步。
@@ -305,7 +307,7 @@ git diff --cached | grep -nE 'password["'"']?\s*[:=]|secret=|Bearer |PrivateKey'
 
 ## 5. 推送前怎么做
 
-```sh
+```bash
 # 1) 扫已跟踪文件（CI 跑的就是这个，退出码 0 才能推）
 python tools/check-secrets.py
 
